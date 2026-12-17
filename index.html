@@ -807,7 +807,12 @@ async function submitOrder(e){
   const o={no,createdAt:new Date().toISOString(),mode,items:L.map(l=>({id:l.p.id,n:l.p.n,q:l.q,u:l.p.u,price:l.price})),sub,disc,total,coupon:cd?cpn.code:'',cdisc:cd,
     name:$('f-name').value,phone:$('f-phone').value,way:$('f-way').value,addr:$('f-addr').value,when:$('f-when').value,note:$('f-note').value,status:'new'};
   let saved=false;
-  if(sb&&UID){try{const{data:rn,error}=await sb.rpc('place_order',{p_uid:UID,p_data:o});if(!error){saved=true;if(typeof rn==='string'&&rn)o.no=rn}}catch(err){}}
+  let wait=false;
+  const showWait=()=>{const r=$('result');r.textContent='';r.append(h('p',{class:'warn'},'استنى دقيقة قبل ما تبعت طلب تاني، عشان الطلبات ماتتكررش. لو طلبك الأول اتبعت، تقدر تتابعه من "تتبّع طلبك" في آخر الصفحة.'))};
+  try{if(Date.now()-(+localStorage.getItem('hn_lo')||0)<60000)wait=true}catch(x){}
+  if(wait){showWait();return}
+  if(sb&&UID){try{const{data:rn,error}=await sb.rpc('place_order',{p_uid:UID,p_data:o});if(!error){saved=true;if(typeof rn==='string'&&rn)o.no=rn;try{localStorage.setItem('hn_lo',String(Date.now()))}catch(x){}}else if(/too fast/.test(error.message||''))wait=true}catch(err){}}
+  if(wait){showWait();return}
   const mkT=()=>`طلب جديد رقم ${o.no} من موقع ${BRAND} (${mode==='wholesale'?'جملة':'قطاعي'})\nموعد التسليم المطلوب: ${o.when?new Date(o.when).toLocaleString('ar-EG',{weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'}):'أي وقت (غير محدد)'}\n`+L.map(l=>`- ${l.p.n} × ${l.q} ${l.p.u} = ${money(l.sub)}`).join('\n')+
    (disc?`\nخصم الجملة: ${money(disc)}`:'')+(cd?`\nكود خصم ${cpn.code}: ${money(cd)}`:'')+`\nالإجمالي: ${money(total)}\n\nالاسم: ${o.name}\nالموبايل: ${o.phone}\nالاستلام: ${o.way}\nالعنوان: ${o.addr||'-'}\nملاحظات: ${o.note||'-'}`;
   const t=mkT();
@@ -1963,10 +1968,11 @@ renderGrid();renderCart();renderFoot();renderSite();boot();
  function hide(){btn.hidden=true;if(wrap)wrap.hidden=true}
  window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();ev=e;show()});
  window.addEventListener('appinstalled',function(){hide();ev=null});
- if(/iphone|ipad|ipod/i.test(navigator.userAgent))show();
+ var ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+ if(ios)show();else setTimeout(show,2500);
  btn.addEventListener('click',async function(){
   if(ev){ev.prompt();try{await ev.userChoice}catch(e){}ev=null;hide();return}
-  if(typeof toast==='function')toast('على الآيفون: اضغط زرار المشاركة ثم "إضافة إلى الشاشة الرئيسية"');
+  if(typeof toast==='function')toast(ios?'اضغط زرار المشاركة ثم "إضافة إلى الشاشة الرئيسية"':'اضغط على النقط التلاتة فوق في المتصفح ثم "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية"');
  });
 })();
 </script>

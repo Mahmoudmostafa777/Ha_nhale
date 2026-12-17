@@ -983,7 +983,7 @@ function adminProducts(pane){
       h('div',{class:'fields'},
         isNew?h('p',{class:'hint wide',style:'margin:0'},'منتج جديد: املا البيانات واضغط «حفظ ونشر».'):null,
         fld('n','الاسم',h('input',{value:p.n,placeholder:isNew?'اسم المنتج':''}),'wide'),
-        fld('c','القسم',sel(prodCats().map(k=>[k,CATS[k].t]),p.c)),
+        fld('c','القسم',sel([...prodCats().map(k=>[k,CATS[k].t]),...(isNew?[['ideas',CATS.ideas.t]]:[])],p.c)),
         fld('u','الوحدة',h('input',{value:p.u})),
         fld('r','سعر القطاعي',h('input',{type:'number',min:0,value:p.r})),
         fld('w','سعر الجملة',h('input',{type:'number',min:0,value:p.w})),
@@ -995,7 +995,7 @@ function adminProducts(pane){
         assets&&!isNew?extraPhotosBtn(p):null,
         isNew?h('button',{class:'sm pri',type:'button',onclick:async e=>{const b=e.target,d=read();
             if(!d.n){say('اكتب اسم المنتج الأول');return}
-            b.disabled=true;try{const o={...p,...d};await db.doc('products/'+p.id).set(o);NEWP=null;PDIRTY=false;PF.q='';renderAdmin()}
+            b.disabled=true;try{if(d.c==='ideas'){const img=p.photo?(/^(https?:|data:)/.test(p.photo)?p.photo:photoUrl(p.photo)):CATS.ideas.img;const nd={...JSON.parse(JSON.stringify(LAYOUT)),ideas:[...IDEAS,{t:d.n,d:d.d,img}]};await db.doc('settings/layout').set(nd);applyLayout(nd);idDraft=null;NEWP=null;PDIRTY=false;PF.c='ideas';renderGrid();renderAdmin();return}const o={...p,...d};await db.doc('products/'+p.id).set(o);NEWP=null;PDIRTY=false;PF.q='';renderAdmin()}
             catch(err){say('ماتحفظش ('+(err&&err.code||'خطأ')+')')}b.disabled=false}},'حفظ ونشر')
           :h('button',{class:'sm pri',type:'button',onclick:async e=>{const b=e.target;b.disabled=true;
             try{await db.doc('products/'+p.id).set({...JSON.parse(JSON.stringify(p)),...read(),n:f.n.value.trim()||p.n});PDIRTY=false;say('اتحفظ',2500)}
@@ -1007,6 +1007,7 @@ function adminProducts(pane){
         !isNew?h('button',{class:'sm del',type:'button',onclick:async e=>{const b=e.target;if(b.dataset.s){try{await db.doc('products/'+p.id).delete()}catch(err){say('فشل الحذف')}return}b.dataset.s=1;b.textContent='تأكيد الحذف';setTimeout(()=>{b.dataset.s='';b.textContent='حذف'},3000)}},'حذف'):null,msg));
     if(isNew&&!p.photo&&false)0;
     row.addEventListener('input',()=>{PDIRTY=true});
+    f.c.addEventListener('change',()=>{if(isNew)say(f.c.value==='ideas'?'الافتكاسة بتتحفظ بالاسم والوصف والصورة بس، من غير سعر.':'')});
     return row;
   };
   if(NEWP)pane.append(prodRow(NEWP,true));
@@ -1635,7 +1636,7 @@ function applyLayout(d){
 }
 function subExtras(){
   try{
-    db.doc('settings/layout').onSnapshot(s=>{if(s.exists)applyLayout(s.data());renderGrid()},()=>{});
+    db.doc('settings/layout').onSnapshot(s=>{if(s.exists)applyLayout(s.data());renderGrid();if(typeof adminOpen!=='undefined'&&adminOpen)refresh(['p'])},()=>{});
     db.doc('settings/coupons').onSnapshot(s=>{COUP=s.exists?(s.data().list||[]):[];renderCart()},()=>{});
     db.doc('settings/replies').onSnapshot(s=>{REPL=s.exists?(s.data().list||null):null},()=>{});
     db.doc('settings/reviews').onSnapshot(s=>{REVIEWS=s.exists?(s.data().list||[]):[];renderReviews()},()=>{});
@@ -1819,7 +1820,7 @@ function layoutEditor(pane){
     const n=nn.value.trim();if(!n){msg.textContent='اكتب اسم القسم الأول';return}
     const b=e.target;b.disabled=true;
     try{const cats=[...(Array.isArray(LAYOUT.cats)?LAYOUT.cats.map(c=>({...c})):[]),{id:'k'+Date.now().toString(36),t:n,img:CATS.east.img}];
-      await db.doc('settings/layout').set({...JSON.parse(JSON.stringify(LAYOUT)),cats});lyDraft=null;PDIRTY=false;PF.c=cats[cats.length-1].id;renderAdmin()}
+      const nd={...JSON.parse(JSON.stringify(LAYOUT)),cats};await db.doc('settings/layout').set(nd);applyLayout(nd);renderGrid();lyDraft=null;PDIRTY=false;PF.c=cats[cats.length-1].id;renderAdmin()}
     catch(err){msg.textContent='ماتضافش ('+(err&&err.code||'خطأ')+')'}b.disabled=false}},'إضافة القسم')));
   ['east','west'].forEach(c=>{const ti=h('input',{value:L.titles[c]||''});ti.oninput=()=>{L.titles[c]=ti.value};
     box.append(h('div',{style:'display:grid;gap:6px;margin:10px 0;padding-top:10px;border-top:1px dashed var(--line)'},h('b',{},names[c]),ti,imgPicker(L.covers[c],u=>{L.covers[c]=u},'تغيير الغلاف')))});
@@ -2040,10 +2041,11 @@ adminStart();
  function hide(){btn.hidden=true;if(wrap)wrap.hidden=true}
  window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();ev=e;show()});
  window.addEventListener('appinstalled',function(){hide();ev=null});
- if(/iphone|ipad|ipod/i.test(navigator.userAgent))show();
+ var ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+ if(ios)show();else setTimeout(show,2500);
  btn.addEventListener('click',async function(){
   if(ev){ev.prompt();try{await ev.userChoice}catch(e){}ev=null;hide();return}
-  if(typeof toast==='function')toast('على الآيفون: اضغط زرار المشاركة ثم "إضافة إلى الشاشة الرئيسية"');
+  if(typeof toast==='function')toast(ios?'اضغط زرار المشاركة ثم "إضافة إلى الشاشة الرئيسية"':'اضغط على النقط التلاتة فوق في المتصفح ثم "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية"');
  });
 })();
 </script>
