@@ -624,7 +624,7 @@ h2.sec::after,.sechead h2::after,section>h2::after{content:"";position:absolute;
 <section class="chatpanel" id="chat" hidden aria-label="شات ه‌نحلي">
   <header><b>اسأل ه&zwnj;نحلي</b><button class="x" id="closeChat" aria-label="إغلاق">×</button></header>
   <div class="cbody" id="chatBody"></div>
-  <form class="cform" id="chatForm" hidden><input id="c-name" placeholder="اسمك" autocomplete="name"><div class="crow"><textarea id="c-text" rows="1" placeholder="اكتب سؤالك..." required></textarea><button class="btn gold" id="c-send" type="submit">إرسال</button></div></form>
+  <form class="cform" id="chatForm" hidden><input id="c-name" placeholder="اسمك" autocomplete="name"><input id="c-phone" placeholder="رقم موبايلك (اختياري)" inputmode="tel" autocomplete="tel" type="tel" maxlength="20"><div class="crow"><textarea id="c-text" rows="1" placeholder="اكتب سؤالك..." required></textarea><button class="btn gold" id="c-send" type="submit">إرسال</button></div></form>
 </section>
 <div class="scrim" id="scrim" hidden></div>
 <aside class="drawer" id="drawer" hidden role="dialog" aria-modal="true" aria-label="سلة الطلبات">
@@ -650,7 +650,8 @@ h2.sec::after,.sechead h2::after,section>h2::after{content:"";position:absolute;
   <div class="pane" id="pane"></div>
 </section>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="./supabase.min.js"></script>
+<script>if(!window.supabase){document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>')}</script>
 <script>
 const BRAND='ه‌نحلي';
 const D=[
@@ -790,19 +791,34 @@ function renderCart(){
    ${cd?`<div class="total" style="font-size:1rem;font-weight:400"><span>كود ${esc(cpn.code)} <button type="button" class="rm" id="rmCpn">إلغاء</button></span><span>− ${money(cd)}</span></div>`:''}<div class="total"><span>الإجمالي</span><span>${money(sub-disc-cd)}</span></div>${cd?'':`<div class="cpn"><input id="f-cpn" placeholder="عندك كود خصم؟" dir="ltr" autocomplete="off"><button type="button" id="applyCpn">تطبيق</button></div><div class="hint" id="cpnMsg"></div>`}
    ${low.length?`<div class="warn">${esc(low.map(l=>l.p.n).join('، '))}: الكمية أقل من حد الجملة الأدنى.</div>`:''}
    <form class="chk" id="chk">
-    <input id="f-name" required placeholder="الاسم" autocomplete="name">
-    <input id="f-phone" required placeholder="رقم الموبايل" inputmode="tel" autocomplete="tel">
+    <input id="f-name" required maxlength="60" placeholder="الاسم" autocomplete="name">
+    <input id="f-phone" required maxlength="20" placeholder="رقم الموبايل" inputmode="tel" autocomplete="tel" type="tel">
     <select id="f-way"><option>توصيل</option><option>استلام من المصنع</option></select>
-    <textarea id="f-addr" rows="2" placeholder="العنوان بالتفصيل (للتوصيل)"></textarea>
+    <textarea id="f-addr" rows="2" maxlength="300" placeholder="العنوان بالتفصيل (للتوصيل)"></textarea>
     <label class="fwhen">موعد التسليم المطلوب (اختياري)<input id="f-when" type="datetime-local" min="${new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16)}"></label>
-    <textarea id="f-note" rows="2" placeholder="ملاحظات (اختياري)"></textarea>
+    <textarea id="f-note" rows="2" maxlength="1000" placeholder="ملاحظات (اختياري)"></textarea>
     <button class="btn gold" type="submit" ${low.length||S.ordersOpen===false?'disabled':''}>إرسال الطلب</button>${S.ordersOpen===false?'<div class="warn">استقبال الطلبات متوقف دلوقتي. كلمنا على واتساب.</div>':''}
    </form><div id="result"></div>`;
   if(keep)['f-name','f-phone','f-way','f-addr','f-when','f-note'].forEach((i,k)=>{if(keep[k]!=null)$(i).value=keep[k]});
   $('chk').addEventListener('submit',submitOrder);
 }
 async function submitOrder(e){
-  e.preventDefault();const L=lines(),sub=L.reduce((a,l)=>a+l.sub,0),disc=Math.round(sub*discount(sub)*100)/100,cd=couponAmt(sub-disc),total=sub-disc-cd;
+  e.preventDefault();
+  if(window.__ordering)return;
+  const rs=$('result'),fail=function(t,el){rs.textContent='';rs.append(h('p',{class:'warn',role:'alert'},t));if(el)el.focus()};
+  const AR='٠١٢٣٤٥٦٧٨٩',PR='۰۱۲۳۴۵۶۷۸۹';
+  const phone=$('f-phone').value.replace(/[٠-٩]/g,function(d){return AR.indexOf(d)}).replace(/[۰-۹]/g,function(d){return PR.indexOf(d)}).replace(/[^\d+]/g,'');
+  const dg=phone.replace(/\D/g,'');
+  if($('f-name').value.trim().length<2){fail('اكتب اسمك.',$('f-name'));return}
+  if(dg.length<9||dg.length>15){fail('اكتب رقم موبايل صحيح (10 أرقام على الأقل) عشان نقدر نتواصل معاك.',$('f-phone'));return}
+  if($('f-way').value==='توصيل'&&$('f-addr').value.trim().length<6){fail('اكتب العنوان بالتفصيل عشان نوصّلك.',$('f-addr'));return}
+  $('f-phone').value=phone;
+  const sb2=e.target&&e.target.querySelector?e.target.querySelector('button[type=submit]'):null;
+  window.__ordering=true;if(sb2)sb2.disabled=true;
+  try{await submitOrder2(e)}finally{window.__ordering=false;if(sb2&&sb2.isConnected&&!$('result').querySelector('.ok'))sb2.disabled=false}
+}
+async function submitOrder2(e){
+  const L=lines(),sub=L.reduce((a,l)=>a+l.sub,0),disc=Math.round(sub*discount(sub)*100)/100,cd=couponAmt(sub-disc),total=sub-disc-cd;
   const _d=new Date(),no='HN-'+String(_d.getFullYear()).slice(2)+String(_d.getMonth()+1).padStart(2,'0')+String(_d.getDate()).padStart(2,'0')+'-'+Math.random().toString(36).slice(2,5).toUpperCase();
   const o={no,createdAt:new Date().toISOString(),mode,items:L.map(l=>({id:l.p.id,n:l.p.n,q:l.q,u:l.p.u,price:l.price})),sub,disc,total,coupon:cd?cpn.code:'',cdisc:cd,
     name:$('f-name').value,phone:$('f-phone').value,way:$('f-way').value,addr:$('f-addr').value,when:$('f-when').value,note:$('f-note').value,status:'new'};
@@ -845,15 +861,31 @@ let CM=[],chatOpen=false,custUnread=false;
 const chatName=()=>{try{return localStorage.getItem('henhle-name')||''}catch(e){return ''}};
 const chatAvail=()=>!!(sb&&UID);
 function contactLinks(box){
-  box.append(h('p',{class:'hint'},'الشات متاح للزوار المسجّلين بس. تقدر تكلمنا من هنا:'),h('p',{},h('span',{class:'copyline'},S.phone||'')));
+  box.append(h('p',{class:'hint'},(S.phone||waNum())?'الشات مش متاح دلوقتي. تقدر تكلمنا من هنا:':'الشات مش متاح دلوقتي. جرّب تاني بعد شوية.'));if(S.phone)box.append(h('p',{},h('span',{class:'copyline'},S.phone)));
   if(waNum())box.append(h('a',{class:'btn gold',href:'https://wa.me/'+waNum(),target:'_blank',rel:'noopener'},'واتساب'));
 }
+const normD=s=>String(s||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\D/g,'');
+const chatPhone=()=>{try{return localStorage.getItem('henhle-cphone')||''}catch(e){return ''}};
+function restoreBox(box){
+  const w=h('div',{class:'rbox'}),i=h('input',{id:'r-phone',type:'tel',inputmode:'tel',maxlength:'20',placeholder:'رقم موبايلك',autocomplete:'tel'}),b=h('button',{class:'btn',type:'button'},'رجّع المحادثة'),m=h('p',{class:'hint',role:'status'});
+  i.value=window.__rph||'';i.addEventListener('input',()=>{window.__rph=i.value});
+  w.append(h('p',{class:'hint'},'غيّرت جهازك؟ رجّع محادثتك برقم موبايلك'),i,b,m);
+  b.onclick=async()=>{const p=normD(i.value);if(p.length<9||p.length>15){m.textContent='اكتب رقم موبايل صح';return}
+    b.disabled=true;m.textContent='';
+    try{const{data,error}=await sb.rpc('chat_restore',{p_uid:UID,p_phone:p});if(error)throw error;
+      if(!data){m.textContent='مفيش محادثة قديمة بالرقم ده'}
+      else{try{localStorage.setItem('henhle-cphone',p)}catch(x){}window.__rph='';await pollChat();renderChat();return}}
+    catch(e){const s=String(e&&e.message||'');m.textContent=/slow down/.test(s)?'حاولت كتير. جرّب بعد ساعة':/busy/.test(s)?'السيرفر مشغول. جرّب بعد شوية':/bad phone/.test(s)?'اكتب رقم موبايل صح':'حصلت مشكلة. جرّب تاني'}
+    b.disabled=false};
+  box.append(w);
+}
 function renderChat(){
+  if(!CM.length&&document.activeElement&&document.activeElement.id==='r-phone')return;
   const box=$('chatBody');box.textContent='';
   $('chatForm').hidden=!chatAvail();
   if(!chatAvail()){contactLinks(box);return}
-  $('c-name').hidden=!!chatName();
-  if(!CM.length)box.append(h('p',{class:'hint'},'اسألنا عن الأصناف والأسعار والتوصيل وطلبات الجملة. هنرد عليك هنا.'));
+  $('c-name').hidden=!!chatName();$('c-phone').hidden=!!chatPhone();
+  if(!CM.length){box.append(h('p',{class:'hint'},'اسألنا عن الأصناف والأسعار والتوصيل وطلبات الجملة. هنرد عليك هنا.'));restoreBox(box)}
   CM.forEach(m=>box.append(h('div',{class:'msg '+(m.from==='c'?'me':'them')},m.text)));
   box.scrollTop=box.scrollHeight;
 }
@@ -872,7 +904,7 @@ $('chatForm').addEventListener('submit',async e=>{
   e.preventDefault();const ta=$('c-text'),nm=$('c-name');const text=ta.value.trim();if(!text)return;
   if(!chatName()){const v=nm.value.trim();if(!v){nm.focus();return}try{localStorage.setItem('henhle-name',v)}catch(x){}}
   const at=new Date().toISOString(),btn=$('c-send');btn.disabled=true;
-  try{const{error}=await sb.rpc('chat_send',{p_uid:UID,p_name:chatName()||'زائر',p_body:text});if(error)throw error;ta.value='';await pollChat()}
+  try{const{error}=await sb.rpc('chat_send',{p_uid:UID,p_name:chatName()||'زائر',p_body:text});if(error)throw error;ta.value='';{const pv=normD($('c-phone').value);if(pv.length>=9&&pv.length<=15&&pv!==chatPhone()){try{const r=await sb.rpc('chat_link_phone',{p_uid:UID,p_phone:pv});if(!r.error)localStorage.setItem('henhle-cphone',pv)}catch(x){}}}await pollChat()}
   catch(err){$('chatBody').append(h('p',{class:'warn'},'الرسالة ماتبعتتش. جرّب تاني أو كلمنا على واتساب.'))}
   btn.disabled=false;
 });
@@ -1608,7 +1640,6 @@ function subExtras(){
   try{
     db.doc('settings/layout').onSnapshot(s=>{if(s.exists)applyLayout(s.data());renderGrid()},()=>{});
     db.doc('settings/skin').onSnapshot(s=>{if(window.applySkin)applySkin(s.exists?(s.data().id||''):'')},()=>{});
-    db.doc('settings/coupons').onSnapshot(s=>{COUP=s.exists?(s.data().list||[]):[];renderCart()},()=>{});
     db.doc('settings/replies').onSnapshot(s=>{REPL=s.exists?(s.data().list||null):null},()=>{});
     db.doc('settings/reviews').onSnapshot(s=>{REVIEWS=s.exists?(s.data().list||[]):[];renderReviews()},()=>{});
   }catch(e){}
@@ -1686,7 +1717,7 @@ const printBtn=o=>h('button',{class:'sm',onclick:()=>printInvoice(o)},'طباع�
 function repliesBar(ta){return h('div',{class:'chips'},...replies().map(r=>h('button',{type:'button',class:'chip',onclick:()=>{ta.value=r;ta.focus()}},r.length>30?r.slice(0,30)+'…':r)))}
 /* coupons (visitor side) */
 function couponAmt(base){
-  if(!cpn)return 0;const c=COUP.find(x=>String(x.code).toUpperCase()===cpn.code);
+  if(!cpn)return 0;const c=cpn.def;
   if(!c||c.on===false||(c.exp&&c.exp<today())||base<(+c.min||0))return 0;
   const v=+c.val||0;return Math.min(base,c.type==='amt'?v:Math.round(base*v/100));
 }
@@ -1696,11 +1727,14 @@ document.addEventListener('click',e=>{
   else if(b.id==='applyCpn'){
     const code=($('f-cpn').value||'').trim().toUpperCase(),m=$('cpnMsg');
     const L=lines(),sub=L.reduce((a,l)=>a+l.sub,0),base=sub-sub*discount(sub);
-    const c=COUP.find(x=>String(x.code).toUpperCase()===code);
     if(!code){m.textContent='اكتب الكود الأول';return}
-    if(!c||c.on===false||(c.exp&&c.exp<today())){m.textContent='الكود ده مش شغال';return}
-    if(base<(+c.min||0)){m.textContent='الكود ده للطلبات من '+money(c.min)+' فأكتر';return}
-    cpn={code};renderCart();
+    if(typeof sb==='undefined'||!sb){m.textContent='ماقدرناش نتأكد من الكود دلوقتي. جرّب تاني.';return}
+    m.textContent='بنتأكد من الكود...';
+    sb.rpc('check_coupon',{p_code:code}).then(function(r){const c=r&&r.data;
+      if(r.error){m.textContent=/busy/.test(r.error.message||'')?'استنى شوية وجرّب تاني.':'ماقدرناش نتأكد من الكود دلوقتي. جرّب تاني.';return}
+      if(!c||!c.ok){m.textContent='الكود ده مش شغال';return}
+      if(base<(+c.min||0)){m.textContent='الكود ده للطلبات من '+money(c.min)+' فأكتر';return}
+      cpn={code:c.code,def:c};renderCart()}).catch(function(){m.textContent='ماقدرناش نتأكد من الكود دلوقتي. جرّب تاني.'});
   }
 });
 /* admin: tools cards */
@@ -1787,6 +1821,7 @@ function ideasEditor(pane){
     h('button',{class:'sm pri',type:'button',onclick:async()=>{try{await db.doc('settings/layout').set({...LAYOUT,ideas:L.filter(x=>x.t&&x.t.trim())});idDraft=null;msg.textContent='اتحفظ'}catch(e){msg.textContent='ماتحفظش'}}},'حفظ الأصناف'),msg));
 }
 function couponsEditor(pane){
+  if(!window.__cpLoaded&&window.loadCoupons){window.__cpLoaded=1;window.loadCoupons().then(function(){renderAdmin()})}
   if(!cpDraft)cpDraft=COUP.map(x=>({...x}));const L=cpDraft,msg=h('span',{class:'hint'});
   const box=h('div',{class:'card2',style:'margin-top:20px;max-width:620px'},h('h3',{},'أكواد الخصم والعروض'),h('p',{class:'hint'},'الزبون بيكتب الكود في السلة. الخصم نسبة ٪ أو مبلغ ثابت، وممكن تحدد حد أدنى للطلب وتاريخ انتهاء.'));
   L.forEach((c,i)=>{
@@ -1799,7 +1834,7 @@ function couponsEditor(pane){
     box.append(h('div',{class:'ord',style:'padding:10px;display:grid;gap:6px;margin-bottom:8px'},code,h('div',{class:'fields'},type,val),h('div',{class:'fields'},min,exp),h('div',{class:'acts'},on,delBtn(()=>{L.splice(i,1);renderAdmin()}))));
   });
   box.append(h('div',{class:'acts'},h('button',{class:'sm',onclick:()=>{L.push({code:'',type:'pct',val:10,min:0,on:true});renderAdmin()}},'+ كود جديد'),
-    h('button',{class:'sm pri',onclick:async()=>{try{await db.doc('settings/coupons').set({list:L.filter(c=>c.code)});cpDraft=null;msg.textContent='اتحفظ'}catch(e){msg.textContent='ماتحفظش'}}},'حفظ الأكواد'),msg));
+    h('button',{class:'sm pri',onclick:async()=>{try{const list=L.filter(c=>c.code);const sv=await sb.from('private_config').upsert({key:'coupons',value:{list},updated_at:new Date().toISOString()});if(sv.error)throw sv.error;COUP=list;cpDraft=null;msg.textContent='اتحفظ'}catch(e){msg.textContent='ماتحفظش'}}},'حفظ الأكواد'),msg));
   pane.append(box);
 }
 function repliesEditor(pane){
@@ -1986,6 +2021,13 @@ html[data-skin="burgundy"][data-theme="dark"]{--bg:#1a070c;--surface:#2c0f17;--f
  try{var s=localStorage.getItem('hn_skin');if(s)window.applySkin(s)}catch(e){}
 })();
 </script>
+<style id="polishCss">
+.back{min-height:40px}
+.nav a{display:inline-flex;align-items:center;min-height:40px}
+.chk input:invalid:not(:placeholder-shown):not(:focus){border-color:#c0392b}
+.warn[role=alert]{margin-block:8px}
+</style>
+<style id="rbCss">.rbox{display:flex;flex-direction:column;gap:8px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line,#ccc)}.rbox input{min-height:40px}.rbox .btn{min-height:40px}</style>
 <script>
 (function(){
  try{if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(function(){})}catch(e){}
