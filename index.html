@@ -685,8 +685,9 @@ const h=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,v]of Objec
 
 let PF={c:'all',q:''};
 let UID=null,cat='all',mode='retail',cart={},DBP=null,S={phone:'01XXXXXXXXX',wa:'',address:'',hours:''},db=null,assets=null,isAdmin=false,canWrite=false,ORD=[],tab='ov',adminOpen=false;
-try{const s=JSON.parse(localStorage.getItem('henhle-cart')||'null');if(s&&s.cart){cart=s.cart;mode=s.mode||'retail'}}catch(e){}
-function save(){try{localStorage.setItem('henhle-cart',JSON.stringify({cart,mode}))}catch(e){}}
+const CARTS={retail:{},wholesale:{}};
+try{const s=JSON.parse(localStorage.getItem('henhle-cart')||'null');if(s){mode=s.mode==='wholesale'?'wholesale':'retail';if(s.carts){CARTS.retail=s.carts.retail||{};CARTS.wholesale=s.carts.wholesale||{}}else if(s.cart){CARTS[mode]=s.cart}cart=CARTS[mode]}}catch(e){}
+function save(){try{CARTS[mode]=cart;localStorage.setItem('henhle-cart',JSON.stringify({carts:CARTS,mode}))}catch(e){}}
 const prods=()=>(DBP||D).filter(p=>!p.hidden);
 const byId=id=>(DBP||D).find(p=>p.id===id);
 const thumb=p=>p.photo?`<img class="fx" src="${esc(photoUrl(p.photo))}" alt="${esc(p.n)}" loading="lazy" onload="this.classList.add('ld')">`:(SVG[p.i]||SVG.tray);
@@ -782,10 +783,10 @@ const waNum=()=>String(S.wa||'').replace(/\D/g,'');
 function lines(){return Object.entries(cart).map(([id,q])=>{const p=byId(id);if(!p)return null;const price=mode==='wholesale'?p.w:p.r;return{p,q,price,sub:price*q}}).filter(Boolean)}
 function discount(sub){if(mode!=='wholesale')return 0;const a=+S.t2||2000,b=+S.t1||500;return sub>a?(+S.p2||0)/100:sub>b?(+S.p1||0)/100:0}
 function renderCart(){
-  const L=lines();setCount(ar(L.reduce((a,l)=>a+l.q,0)));
-  if(!L.length){$('items').innerHTML='<div class="empty">السلة فاضية. اختار حاجة حلوة من المنتجات.</div>';$('sum').innerHTML='';return}
+  const L=lines();setCount(ar(cartTotal()));
+  if(!L.length){$('items').innerHTML=cartHead()+'<div class="empty">السلة فاضية. اختار حاجة حلوة من المنتجات.</div>';$('sum').innerHTML='';return}
   if(document.activeElement&&$('sum').contains(document.activeElement)&&document.activeElement.tagName!=='BUTTON')return;
-  $('items').innerHTML=L.map(l=>`<div class="line"><div><div class="n">${esc(l.p.n)}</div><div class="m">${money(l.price)} لكل ${esc(l.p.u)}${mode==='wholesale'?` · أقل كمية ${ar(l.p.m)}`:''}</div></div>
+  $('items').innerHTML=cartHead()+L.map(l=>`<div class="line"><div><div class="n">${esc(l.p.n)}</div><div class="m">${money(l.price)} لكل ${esc(l.p.u)}${mode==='wholesale'?` · أقل كمية ${ar(l.p.m)}`:''}</div></div>
    <div style="font-weight:700">${money(l.sub)}</div>
    <div class="qty"><button data-dec="${esc(l.p.id)}" aria-label="تقليل">−</button><span>${ar(l.q)}</span><button data-inc="${esc(l.p.id)}" aria-label="زيادة">+</button><button class="rm" data-rm="${esc(l.p.id)}">حذف</button></div></div>`).join('');
   const sub=L.reduce((a,l)=>a+l.sub,0),disc=Math.round(sub*discount(sub)*100)/100,cd=couponAmt(sub-disc),low=mode==='wholesale'?L.filter(l=>l.q<l.p.m):[];
@@ -843,7 +844,7 @@ async function submitOrder2(e){
   cp.onclick=async()=>{try{await navigator.clipboard.writeText(t);cp.textContent='اتنسخ'}catch(err){const rg=document.createRange();rg.selectNodeContents(ot);const s=getSelection();s.removeAllRanges();s.addRange(rg);cp.textContent='حدد النص وانسخه'}};
   r.append(cp);
   if(waNum())r.append(h('a',{class:'btn ghost',style:'margin-top:8px;border-color:var(--fg);color:var(--fg)',href:'https://wa.me/'+waNum()+'?text='+encodeURIComponent(t),target:'_blank',rel:'noopener'},'ابعته على واتساب'));
-  if(saved){cart={};cpn=null;save();setCount('٠');showOrderCode(o.no)}
+  if(saved){cart={};cpn=null;save();setCount(ar(cartTotal()));showOrderCode(o.no,o.mode)}
 }
 function openCart(o){$('drawer').hidden=!o;$('scrim').hidden=!o;if(o)$('closeCart').focus()}
 
@@ -1121,7 +1122,7 @@ function adminOrders(pane){
       st.onchange=()=>setStatus(o,st.value);
       const next=(i>=0&&i<2)?ST[i+1]:null;
       const det=h('details',{class:'ord st-'+cur},
-        h('summary',{},h('span',{},`#${o.no} · ${o.name}`),h('span',{class:'pill st-'+cur},ST[i>=0?i:0][1]),h('span',{},money(o.total))),
+        h('summary',{},h('span',{},`#${o.no} · ${o.name}`),h('span',{class:'pill'},o.mode==='wholesale'?'جملة':'قطاعي'),h('span',{class:'pill st-'+cur},ST[i>=0?i:0][1]),h('span',{},money(o.total))),
         h('div',{class:'in'},
           o.check&&o.check.ok===false?h('div',{class:'warnbox'},'تنبيه: الأسعار في الطلب مش مطابقة لأسعار المنتجات الحالية (المجموع حسب السيرفر: '+money(o.check.server_sub)+'). راجع الطلب مع الزبون قبل التحضير.'):null,
           h('div',{class:'hint'},d.toLocaleString('ar-EG')+' · '+(o.mode==='wholesale'?'جملة':'قطاعي')+' · '+(o.way||'')),
@@ -1203,11 +1204,17 @@ function adminSettings(pane){
 let HNT=null,BUYOP=null;
 function hnNote(msg){const t=$('hnToast');t.textContent=msg;t.hidden=false;clearTimeout(HNT);HNT=setTimeout(()=>{t.hidden=true},3600)}
 const minQ=p=>mode==='wholesale'?Math.max(1,+p.m||1):1;
-function fixCartForMode(){
-  const raised=[];
-  Object.keys(cart).forEach(id=>{const p=byId(id);if(!p){delete cart[id];return}const m=minQ(p);if(cart[id]<m){cart[id]=m;raised.push(p.n)}});
-  if(raised.length)hnNote('السلة اتحفظت. رفعنا كمية '+raised.join('، ')+' لأقل كمية جملة.');
-  else if(Object.keys(cart).length)hnNote('السلة اتحفظت بعد تغيير نوع الطلب.');
+const otherMode=()=>mode==='retail'?'wholesale':'retail';
+const modeName=m=>m==='wholesale'?'الجملة':'القطاعي';
+const cartCount=c=>Object.values(c||{}).reduce((a,q)=>a+(+q||0),0);
+const cartTotal=()=>cartCount(cart)+cartCount(CARTS[otherMode()]);
+function swapMode(nm){
+  CARTS[mode]=cart;mode=nm;cart=CARTS[mode];
+  hnNote('بتشتري دلوقتي '+(nm==='wholesale'?'جملة':'قطاعي')+'. سلة '+modeName(otherMode())+' محفوظة لوحدها.');
+}
+function cartHead(){
+  const n=cartCount(CARTS[otherMode()]);
+  return '<div class="cartmode"><b>سلة '+modeName(mode)+'</b>'+(n?'<span>عندك '+ar(n)+' في سلة '+modeName(otherMode())+' <button type="button" class="rm" data-mode="'+otherMode()+'">افتح سلة '+modeName(otherMode())+'</button></span>':'')+'</div>';
 }
 function similarTo(p){
   const tk=s=>normAr(s).split(' ').filter(w=>w.length>=3);
@@ -1246,7 +1253,7 @@ function openBuy(id,opener){
 }
 $('buy').addEventListener('click',e=>{if(e.target===$('buy')||e.target.closest('#buyX'))closeBuy()});
 function closeOC(){if($('ocode').hidden)return;$('ocode').hidden=true;if($('pd').hidden&&$('buy').hidden)document.body.style.overflow=''}
-function showOrderCode(no){
+function showOrderCode(no,md){
   try{localStorage.setItem('hn_last',JSON.stringify({no:no,at:Date.now()}))}catch(e){}
   const tn=$('trNo');if(tn)tn.value=no;
   const box=$('ocBox');box.textContent='';
@@ -1256,7 +1263,7 @@ function showOrderCode(no){
   const tr=h('button',{class:'btn ghost',type:'button'},'تتبّع طلبي');
   tr.onclick=()=>{closeOC();openCart(false);const f=$('trackF');if(f)f.scrollIntoView({behavior:'smooth',block:'center'})};
   const ok=h('button',{class:'btn ghost',type:'button'},'تمام');ok.onclick=closeOC;
-  box.append(h('h3',{},'طلبك اتسجل'),h('p',{class:'hint'},'ده كود طلبك. احتفظ بيه.'),code,
+  box.append(h('h3',{},'طلبك اتسجل'),h('p',{class:'hint'},'ده كود طلبك. احتفظ بيه.'),h('p',{class:'hint'},'نوع الطلب: '+(md==='wholesale'?'جملة':'قطاعي')),code,
     h('div',{class:'ocacts'},cp,tr,ok),
     h('div',{class:'ocwhy'},h('b',{},'يعني إيه كود الطلب؟'),h('p',{},'ده رقم طلبك عندنا في المصنع. تقدر تتابع بيه حالة طلبك بعد ما تكتبه مع رقم موبايلك في «تتبّع طلبك» في آخر الصفحة، ولما تكلمنا عن الطلب قولنا الكود ده عشان نلاقيه فوراً.'),h('p',{},'المصنع هيتواصل معاك على رقم موبايلك.')));
   $('ocode').hidden=false;document.body.style.overflow='hidden';code.focus();
@@ -1266,7 +1273,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeBuy();closeOC(
 document.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;const d=t.dataset;
   if(d.cat){cat=d.cat;renderGrid()}
-  else if(d.mode){if(mode!==d.mode){mode=d.mode;fixCartForMode()}renderGrid();renderCart();save();renderFeatured&&renderFeatured()}
+  else if(d.mode){if(mode!==d.mode){swapMode(d.mode)}renderGrid();renderCart();save();renderFeatured&&renderFeatured()}
   else if(d.add){openBuy(d.add,t)}
   else if(d.inc){cart[d.inc]++;renderCart();save()}
   else if(d.dec){const pp=byId(d.dec);cart[d.dec]=Math.max(pp?minQ(pp):1,cart[d.dec]-1);renderCart();save()}
@@ -2118,6 +2125,7 @@ html[data-skin="burgundy"][data-theme="dark"]{--bg:#1a070c;--surface:#2c0f17;--f
 .occode{font-size:clamp(1.5rem,7vw,2.2rem);font-weight:800;letter-spacing:.06em;padding:14px;border:2px dashed var(--gold-deep,#c9953c);border-radius:14px;background:var(--bg);user-select:all;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .ocacts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 .ocwhy{text-align:start;background:var(--bg);border-radius:12px;padding:12px;display:grid;gap:6px}.ocwhy p{margin:0;font-size:.92rem;color:var(--muted)}
+.cartmode{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:8px 10px;margin-bottom:8px;border-radius:10px;background:var(--bg);border:1px solid var(--line);font-size:.9rem}.cartmode span{color:var(--muted)}.cartmode .rm{text-decoration:underline;background:none;border:0;color:var(--fg);font-weight:700;padding:2px}
 .hntoast{position:fixed;z-index:120;inset-inline:16px;bottom:calc(76px + env(safe-area-inset-bottom,0px));margin-inline:auto;width:fit-content;max-width:min(92vw,460px);background:var(--navy,#1f3c5e);color:#fff;padding:12px 16px;border-radius:12px;box-shadow:var(--shadow);font-weight:600}
 @media (prefers-reduced-motion:reduce){.buy,.ocode{animation:none}}
 </style>
