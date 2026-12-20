@@ -2139,9 +2139,9 @@ function adminLogin(){
     try{sessionStorage.setItem('hn_a',String(Date.now()))}catch(e){}
     location.reload()};
   const signup=async()=>{if(!sb){msg.textContent='الاتصال بالخادم مش متاح دلوقتي.';return}
-    if(!em.value||pw.value.length<10){msg.textContent='اكتب الإيميل وباسورد 10 حروف على الأقل.';return}
+    if(!em.value||pw.value.length<8){msg.textContent='اكتب الإيميل وباسورد 8 حروف على الأقل.';return}
     const{error}=await sb.auth.signUp({email:em.value.trim().toLowerCase(),password:pw.value});
-    msg.textContent=error?(/signup closed|Database error/i.test(error.message||'')?'الإيميل ده مش مضاف. اطلب من الأدمن يضيفه الأول من تبويب بيانات التواصل، وبعدها اعمل الحساب.':'ماتعملش الحساب: '+error.message):'اتبعتلك إيميل تأكيد. أكّد الحساب وبعدها ادخل.'};
+    msg.textContent=error?(/signup closed|Database error/i.test(error.message||'')?'الإيميل ده مش مضاف. اطلب من الأدمن يضيفه الأول من تبويب بيانات التواصل، وبعدها اعمل الحساب.':(/password|weak|pwned|character/i.test(error.message||'')?'الباسورد ضعيف شوية. اكتب 8 حروف على الأقل فيها حروف وأرقام.':'ماتعملش الحساب: '+error.message)):'اتبعتلك إيميل تأكيد. أكّد الحساب وبعدها ادخل.'};
   pane.append(h('form',{class:'loginbox',onsubmit:go},h('h3',{},'دخول لوحة التحكم'),rb,note,em,pw,h('button',{class:'sm pri',type:'submit'},'دخول'),h('button',{class:'sm',type:'button',onclick:signup},'إنشاء حساب جديد'),msg));
   setNote();setTimeout(()=>em.focus(),50);
 }
