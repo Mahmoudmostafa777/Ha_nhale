@@ -648,6 +648,7 @@ h2.sec::after,.sechead h2::after,section>h2::after{content:"";position:absolute;
     <button data-tab="bk" aria-pressed="false">نسخ وتصدير</button>
     <button data-tab="c" aria-pressed="false">محتوى الموقع</button>
     <button data-tab="s" aria-pressed="false">بيانات التواصل</button>
+    <button data-tab="sys" aria-pressed="false">حالة النظام</button>
   </div>
   <div class="pane" id="pane"></div>
 </section>
@@ -959,7 +960,47 @@ function renderAdmin(){
   if(window.__staff&&!['td','m','p'].includes(tab))tab='td';
   document.querySelectorAll('#tabs button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.tab===tab);b.hidden=!!(window.__staff&&!['td','m','p'].includes(b.dataset.tab));if(window.__staff&&b.dataset.tab==='p')b.textContent='المنتجات والأسعار';if(window.__staff&&b.dataset.tab==='td')b.textContent='الطلبات والمطلوب تنفيذه'});
   const pane=$('pane');pane.textContent='';
-  ({td:(window.__staff?staffOrders:adminToDo),ov:adminOverviewX,p:(window.__staff?staffProducts:adminProducts),o:adminOrders,m:adminMessages,inv:adminInventory,fin:adminFinance,bk:adminBackupTab,c:adminContent,s:adminSettings}[tab]||adminOverview)(pane);
+  ({td:(window.__staff?staffOrders:adminToDo),ov:adminOverviewX,p:(window.__staff?staffProducts:adminProducts),o:adminOrders,m:adminMessages,inv:adminInventory,fin:adminFinance,bk:adminBackupTab,c:adminContent,s:adminSettings,sys:adminSys}[tab]||adminOverview)(pane);
+}
+
+async function adminSys(pane){
+  if(!window.__owner||typeof sb==='undefined'||!sb){pane.append(h('p',{class:'hint'},'التبويب ده للمالك بس.'));return}
+  const say=h('p',{class:'hint',role:'status'}),box=h('div',{});
+  const fmt=d=>d?new Date(d).toLocaleString('ar-EG'):'لسه';
+  const ok=(v)=>h('span',{class:'pill',style:'background:'+(v?'#cdeccb':'#f1d0d0')+';color:#1f3c5e'},v?'تمام':'مشكلة');
+  const st=(n,l)=>h('div',{class:'stat'},h('b',{},n),h('span',{class:'hint'},l));
+  const two=(label,go)=>{const b=h('button',{class:'sm',type:'button'},label);b.onclick=async()=>{if(!b.dataset.s){b.dataset.s='1';b.textContent='اضغط تاني للتأكيد';setTimeout(()=>{if(b.dataset.s){b.dataset.s='';b.textContent=label}},4000);return}
+    b.disabled=true;say.textContent='...';try{await go()}catch(e){say.textContent='حصلت مشكلة: '+(e&&e.message||e)}b.disabled=false;b.dataset.s='';b.textContent=label};return b};
+  async function load(){
+    const r=await sb.rpc('sys_overview');
+    box.textContent='';
+    if(r.error||!r.data){box.append(h('p',{class:'warnbox'},'ماقدرناش نجيب الحالة. اتأكد إنك داخل بحساب المالك. '+(r.error?r.error.message:'')));return}
+    const d=r.data,c=d.counts||{};
+    box.append(h('div',{class:'stats'},st(ar(c.orders)+' ('+ar(c.orders_new)+' جديد)','الطلبات'),st(ar(c.chats)+' ('+ar(c.unread)+' غير مقروء)','المحادثات'),st(ar(+c.products-+c.hidden)+' / '+ar(c.products),'منتجات ظاهرة / الكل'),st(ar(c.finance),'سجلات المالية'),st(ar(c.backups),'نسخ احتياطية')));
+    box.append(h('h3',{style:'margin:18px 0 6px'},'فحص الأمان والنظام'));
+    (d.checks||[]).forEach(k=>box.append(h('div',{class:'orow'},h('b',{},k.k),h('span',{class:'hint'},k.d),ok(k.ok))));
+    box.append(h('h3',{style:'margin:18px 0 6px'},'الحسابات المسجّلة'));
+    if(!(d.users||[]).length)box.append(h('p',{class:'hint'},'مفيش حسابات. سجّل من صفحة الدخول بإيميل من قائمة الإدارة.'));
+    (d.users||[]).forEach(u=>{const me=u.id===d.me;
+      box.append(h('div',{class:'orow',style:'flex-wrap:wrap'},h('span',{dir:'ltr',style:'font-weight:700'},u.email),h('span',{class:'pill'},u.role==='owner'?'مالك':u.role?'موظف':'مش في الإدارة'),
+        h('span',{class:'hint'},(u.confirmed?'مؤكد':'مش مؤكد')+' · آخر دخول: '+fmt(u.last)),
+        !u.confirmed&&u.role?two('تأكيد الحساب',async()=>{const x=await sb.rpc('sys_confirm_user',{p_id:u.id});say.textContent=x.error?'ماتأكدش':'اتأكد';load()}):null,
+        me?h('span',{class:'hint'},'(إنت)'):two('مسح الحساب',async()=>{const x=await sb.rpc('sys_delete_user',{p_id:u.id});say.textContent=x.error?'ماتمسحش':'اتمسح';load()})))});
+    box.append(h('h3',{style:'margin:18px 0 6px'},'الإدارة والموظفين (الإيميلات المسموح لها)'));
+    (d.admins||[]).forEach(a=>box.append(h('div',{class:'orow'},h('span',{dir:'ltr'},a.email),h('span',{class:'pill'},a.role==='owner'?'مالك':'موظف'),h('span',{class:'hint'},a.has_account?'عنده حساب':'لسه ماسجّلش'),
+      String(a.email).toLowerCase()===window.__email?null:delBtn(async()=>{const x=await sb.from('admins').delete().eq('email',a.email);say.textContent=x.error?'ماتمسحش':'اتمسح';load()}))));
+    const em=h('input',{type:'email',placeholder:'إيميل جديد',dir:'ltr',id:'sys-em'}),rl=selEl([['staff','موظف'],['owner','مالك']],'staff');
+    box.append(h('div',{class:'fields',style:'margin-top:8px'},em,rl),h('div',{class:'acts',style:'margin-top:8px'},h('button',{class:'sm pri',type:'button',onclick:async()=>{const v=em.value.trim().toLowerCase();if(!/^\S+@\S+\.\S+$/.test(v)){say.textContent='اكتب إيميل صح';return}
+      const x=await sb.from('admins').upsert({email:v,role:rl.value});say.textContent=x.error?'ماتضافش':'اتضاف. دلوقتي يقدر يسجّل من صفحة الدخول';em.value='';load()}},'إضافة')));
+    box.append(h('h3',{style:'margin:18px 0 6px'},'آخر أحداث الدخول'));
+    if(!(d.events||[]).length)box.append(h('p',{class:'hint'},'مفيش.'));
+    (d.events||[]).forEach(e=>box.append(h('div',{class:'orow'},h('span',{},e.action||''),h('span',{class:'hint',dir:'ltr'},e.who||''),h('span',{class:'hint'},fmt(e.at)))));
+    box.append(h('h3',{style:'margin:18px 0 6px'},'مسح بيانات التجربة'),h('p',{class:'hint'},'بيتحفظ نسخة احتياطية الأول تلقائي، وبعدها بيتمسح. الزرار بيحتاج ضغطتين.'),
+      h('div',{class:'acts'},
+        ...[['الطلبات','orders'],['المحادثات','chats'],['المالية','finance'],['الكل','all']].map(([l,k])=>two('امسح '+l,async()=>{const x=await sb.rpc('sys_clear_test',{p_what:k});say.textContent=x.error?'ماتمسحش':'اتمسح. النسخة الاحتياطية رقم '+x.data.backup;load()}))));
+  }
+  pane.append(h('div',{class:'acts',style:'margin-bottom:10px'},h('h3',{style:'margin:0'},'حالة النظام'),h('button',{class:'sm',type:'button',onclick:()=>{say.textContent='';load()}},'تحديث')),say,box);
+  box.textContent='جاري التحميل...';load();
 }
 function adminOverview(pane){
   const today=new Date().toDateString(),td=ORD.filter(o=>new Date(o.createdAt).toDateString()===today&&o.status!=='cancel');
