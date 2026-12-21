@@ -780,17 +780,18 @@ function renderFoot(){
 }
 const waNum=()=>String(S.wa||'').replace(/\D/g,'');
 
-function lines(){return Object.entries(cart).map(([id,q])=>{const p=byId(id);if(!p)return null;const price=mode==='wholesale'?p.w:p.r;return{p,q,price,sub:price*q}}).filter(Boolean)}
-function discount(sub){if(mode!=='wholesale')return 0;const a=+S.t2||2000,b=+S.t1||500;return sub>a?(+S.p2||0)/100:sub>b?(+S.p1||0)/100:0}
+function lines(){const o=[];['retail','wholesale'].forEach(md=>{Object.entries(CARTS[md]).forEach(([id,q])=>{const p=byId(id);if(!p)return;const price=md==='wholesale'?p.w:p.r;o.push({p,q,price,sub:price*q,md})})});return o}
+function calcAll(L){const sub=L.reduce((a,l)=>a+l.sub,0),subW=L.filter(l=>l.md==='wholesale').reduce((a,l)=>a+l.sub,0),disc=Math.round(subW*discount(subW)*100)/100;return{sub,subW,disc,cd:couponAmt(sub-disc)}}
+function discount(sub){const a=+S.t2||2000,b=+S.t1||500;return sub>a?(+S.p2||0)/100:sub>b?(+S.p1||0)/100:0}
 function renderCart(){
-  const L=lines();setCount(ar(cartTotal()));
+  const L=lines(),MIX=L.some(l=>l.md==='wholesale')&&L.some(l=>l.md==='retail');setCount(ar(cartTotal()));
   if(!L.length){$('items').innerHTML=cartHead()+'<div class="empty">السلة فاضية. اختار حاجة حلوة من المنتجات.</div>';$('sum').innerHTML='';return}
   if(document.activeElement&&$('sum').contains(document.activeElement)&&document.activeElement.tagName!=='BUTTON')return;
-  $('items').innerHTML=cartHead()+L.map(l=>`<div class="line"><div><div class="n">${esc(l.p.n)}</div><div class="m">${money(l.price)} لكل ${esc(l.p.u)}${mode==='wholesale'?` · أقل كمية ${ar(l.p.m)}`:''}</div></div>
+  $('items').innerHTML=cartHead()+L.map(l=>`<div class="line"><div><div class="n">${esc(l.p.n)}</div><div class="m">${money(l.price)} لكل ${esc(l.p.u)}${MIX?(l.md==='wholesale'?' · جملة':' · قطاعي'):''}${l.md==='wholesale'?` · أقل كمية ${ar(l.p.m)}`:''}</div></div>
    <div style="font-weight:700">${money(l.sub)}</div>
-   <div class="qty"><button data-dec="${esc(l.p.id)}" aria-label="تقليل">−</button><span>${ar(l.q)}</span><button data-inc="${esc(l.p.id)}" aria-label="زيادة">+</button><button class="rm" data-rm="${esc(l.p.id)}">حذف</button></div></div>`).join('');
-  const sub=L.reduce((a,l)=>a+l.sub,0),disc=Math.round(sub*discount(sub)*100)/100,cd=couponAmt(sub-disc),low=mode==='wholesale'?L.filter(l=>l.q<l.p.m):[];
-  const keep=$('chk')?['f-name','f-phone','f-way','f-addr','f-when','f-note'].map(i=>$(i)?.value):null;
+   <div class="qty"><button data-md="${l.md}" data-dec="${esc(l.p.id)}" aria-label="تقليل">−</button><span>${ar(l.q)}</span><button data-md="${l.md}" data-inc="${esc(l.p.id)}" aria-label="زيادة">+</button><button class="rm" data-md="${l.md}" data-rm="${esc(l.p.id)}">حذف</button></div></div>`).join('');
+  const C0=calcAll(L),sub=C0.sub,disc=C0.disc,cd=C0.cd,low=L.filter(l=>l.md==='wholesale'&&l.q<l.p.m);
+  const keep=$('chk')?['f-name','f-phone','f-way','f-addr','f-note'].map(i=>$(i)?.value):null;
   $('sum').innerHTML=`${disc?`<div class="total" style="font-size:1rem;font-weight:400"><span>خصم الجملة</span><span>− ${money(disc)}</span></div>`:''}
    ${cd?`<div class="total" style="font-size:1rem;font-weight:400"><span>كود ${esc(cpn.code)} <button type="button" class="rm" id="rmCpn">إلغاء</button></span><span>− ${money(cd)}</span></div>`:''}<div class="total"><span>الإجمالي</span><span>${money(sub-disc-cd)}</span></div>${cd?'':`<div class="cpn"><input id="f-cpn" placeholder="عندك كود خصم؟" dir="ltr" autocomplete="off"><button type="button" id="applyCpn">تطبيق</button></div><div class="hint" id="cpnMsg"></div>`}
    ${low.length?`<div class="warn">${esc(low.map(l=>l.p.n).join('، '))}: الكمية أقل من حد الجملة الأدنى.</div>`:''}
@@ -799,11 +800,10 @@ function renderCart(){
     <input id="f-phone" required maxlength="20" placeholder="رقم الموبايل" inputmode="tel" autocomplete="tel" type="tel">
     <select id="f-way"><option>توصيل</option><option>استلام من المصنع</option></select>
     <textarea id="f-addr" rows="2" maxlength="300" placeholder="العنوان بالتفصيل (للتوصيل)"></textarea>
-    <label class="fwhen">موعد التسليم المطلوب (اختياري)<input id="f-when" type="datetime-local" min="${new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16)}"></label>
     <textarea id="f-note" rows="2" maxlength="1000" placeholder="ملاحظات (اختياري)"></textarea>
     <button class="btn gold" type="submit" ${low.length||S.ordersOpen===false?'disabled':''}>إرسال الطلب</button>${S.ordersOpen===false?'<div class="warn">استقبال الطلبات متوقف دلوقتي. كلمنا على واتساب.</div>':''}
    </form><div id="result"></div>`;
-  if(keep)['f-name','f-phone','f-way','f-addr','f-when','f-note'].forEach((i,k)=>{if(keep[k]!=null)$(i).value=keep[k]});
+  if(keep)['f-name','f-phone','f-way','f-addr','f-note'].forEach((i,k)=>{if(keep[k]!=null)$(i).value=keep[k]});
   $('chk').addEventListener('submit',submitOrder);
 }
 async function submitOrder(e){
@@ -822,18 +822,19 @@ async function submitOrder(e){
   try{await submitOrder2(e)}finally{window.__ordering=false;if(sb2&&sb2.isConnected&&!$('result').querySelector('.ok'))sb2.disabled=false}
 }
 async function submitOrder2(e){
-  const L=lines(),sub=L.reduce((a,l)=>a+l.sub,0),disc=Math.round(sub*discount(sub)*100)/100,cd=couponAmt(sub-disc),total=sub-disc-cd;
+  const L=lines(),C0=calcAll(L),sub=C0.sub,disc=C0.disc,cd=C0.cd,total=sub-disc-cd,nW=L.filter(l=>l.md==='wholesale').length,omode=nW===0?'retail':nW===L.length?'wholesale':'mixed';
   const _d=new Date(),no='HN-'+String(_d.getFullYear()).slice(2)+String(_d.getMonth()+1).padStart(2,'0')+String(_d.getDate()).padStart(2,'0')+'-'+Math.random().toString(36).slice(2,5).toUpperCase();
-  const o={no,createdAt:new Date().toISOString(),mode,items:L.map(l=>({id:l.p.id,n:l.p.n,q:l.q,u:l.p.u,price:l.price})),sub,disc,total,coupon:cd?cpn.code:'',cdisc:cd,
-    name:$('f-name').value,phone:$('f-phone').value,way:$('f-way').value,addr:$('f-addr').value,when:$('f-when').value,note:$('f-note').value,status:'new'};
+  const o={no,createdAt:new Date().toISOString(),mode:omode,items:L.map(l=>({id:l.p.id,n:l.p.n,q:l.q,u:l.p.u,price:l.price,m:l.md==='wholesale'?'w':'r'})),sub,disc,total,coupon:cd?cpn.code:'',cdisc:cd,
+    name:$('f-name').value,phone:$('f-phone').value,way:$('f-way').value,addr:$('f-addr').value,note:$('f-note').value,status:'new'};
   let saved=false;
-  let wait=false;
+  let wait=false,cpnUsed=false;
   const showWait=()=>{const r=$('result');r.textContent='';r.append(h('p',{class:'warn'},'استنى دقيقة قبل ما تبعت طلب تاني، عشان الطلبات ماتتكررش. لو طلبك الأول اتبعت، تقدر تتابعه من "تتبّع طلبك" في آخر الصفحة.'))};
   try{if(Date.now()-(+localStorage.getItem('hn_lo')||0)<60000)wait=true}catch(x){}
   if(wait){showWait();return}
-  if(sb&&UID){try{const{data:rn,error}=await sb.rpc('place_order',{p_uid:UID,p_data:o});if(!error){saved=true;if(typeof rn==='string'&&rn)o.no=rn;try{localStorage.setItem('hn_lo',String(Date.now()))}catch(x){}}else if(/too fast/.test(error.message||''))wait=true}catch(err){}}
+  if(sb&&UID){try{const{data:rn,error}=await sb.rpc('place_order',{p_uid:UID,p_data:o});if(!error){saved=true;if(typeof rn==='string'&&rn)o.no=rn;try{localStorage.setItem('hn_lo',String(Date.now()))}catch(x){}}else if(/too fast/.test(error.message||''))wait=true;else if(/coupon used/.test(error.message||''))cpnUsed=true}catch(err){}}
   if(wait){showWait();return}
-  const mkT=()=>`طلب جديد رقم ${o.no} من موقع ${BRAND} (${mode==='wholesale'?'جملة':'قطاعي'})\nموعد التسليم المطلوب: ${o.when?new Date(o.when).toLocaleString('ar-EG',{weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'}):'أي وقت (غير محدد)'}\n`+L.map(l=>`- ${l.p.n} × ${l.q} ${l.p.u} = ${money(l.sub)}`).join('\n')+
+  if(cpnUsed){cpn=null;renderCart();const r0=$('result');r0.textContent='';r0.append(h('p',{class:'warn',role:'alert'},'كود الخصم ده اتستخدم قبل كده على رقمك أو جهازك. اتشال من الطلب. راجع الإجمالي وابعت الطلب تاني.'));return}
+  const mkT=()=>`طلب جديد رقم ${o.no} من موقع ${BRAND} (${MODE_AR(o.mode)})\n`+L.map(l=>`- ${l.p.n} × ${l.q} ${l.p.u} = ${money(l.sub)}${o.mode==='mixed'?(l.md==='wholesale'?' (جملة)':' (قطاعي)'):''}`).join('\n')+
    (disc?`\nخصم الجملة: ${money(disc)}`:'')+(cd?`\nكود خصم ${cpn.code}: ${money(cd)}`:'')+`\nالإجمالي: ${money(total)}\n\nالاسم: ${o.name}\nالموبايل: ${o.phone}\nالاستلام: ${o.way}\nالعنوان: ${o.addr||'-'}\nملاحظات: ${o.note||'-'}`;
   const t=mkT();
   const r=$('result');r.textContent='';
@@ -844,7 +845,7 @@ async function submitOrder2(e){
   cp.onclick=async()=>{try{await navigator.clipboard.writeText(t);cp.textContent='اتنسخ'}catch(err){const rg=document.createRange();rg.selectNodeContents(ot);const s=getSelection();s.removeAllRanges();s.addRange(rg);cp.textContent='حدد النص وانسخه'}};
   r.append(cp);
   if(waNum())r.append(h('a',{class:'btn ghost',style:'margin-top:8px;border-color:var(--fg);color:var(--fg)',href:'https://wa.me/'+waNum()+'?text='+encodeURIComponent(t),target:'_blank',rel:'noopener'},'ابعته على واتساب'));
-  if(saved){cart={};cpn=null;save();setCount(ar(cartTotal()));showOrderCode(o.no,o.mode)}
+  if(saved){CARTS.retail={};CARTS.wholesale={};cart=CARTS[mode];cpn=null;save();setCount(ar(cartTotal()));showOrderCode(o.no,o.mode)}
 }
 function openCart(o){$('drawer').hidden=!o;$('scrim').hidden=!o;if(o)$('closeCart').focus()}
 
@@ -1078,19 +1079,19 @@ async function setStatus(o,v){await mutOrder(o,x=>{x.status=v});await syncOrderF
 function staffOrders(pane){adminToDo(pane);pane.append(h('h3',{style:'margin:24px 0 8px'},'كل الطلبات'));adminOrders(pane)}
 function adminToDo(pane){
   const open=ORD.filter(o=>['new','prep'].includes(o.status||'new'));
-  const now=Date.now(),ts=o=>o.when&&!isNaN(new Date(o.when))?new Date(o.when).getTime():Infinity;
-  pane.append(h('p',{class:'hint',style:'margin:0 0 12px'},'الطلبات اللي لسه ما اتسلّمتش، مترتبة بميعاد التسليم. الأقرب فوق.'));
+  const now=Date.now(),ts=o=>Infinity;
+  pane.append(h('p',{class:'hint',style:'margin:0 0 12px'},'الطلبات اللي لسه ما اتسلّمتش. الأقدم فوق.'));
   if(!open.length){pane.append(h('p',{class:'empty'},'مفيش طلبات مطلوب تنفيذها دلوقتي.'));return}
   open.sort((a,b)=>ts(a)-ts(b)||String(a.createdAt).localeCompare(String(b.createdAt)));
   const dk=x=>new Date(x).toDateString(),td=new Date(),tm=new Date();tm.setDate(tm.getDate()+1);
-  const grp=o=>{const x=ts(o);if(x===Infinity)return 'من غير ميعاد';if(x<now)return 'متأخر';if(dk(x)===td.toDateString())return 'النهارده';if(dk(x)===tm.toDateString())return 'بكرة';return 'بعد كده'};
-  const order=['متأخر','النهارده','بكرة','بعد كده','من غير ميعاد'];
+  const grp=o=>{const x=ts(o);if(x===Infinity)return 'الطلبات المفتوحة';if(x<now)return 'متأخر';if(dk(x)===td.toDateString())return 'النهارده';if(dk(x)===tm.toDateString())return 'بكرة';return 'بعد كده'};
+  const order=['متأخر','النهارده','بكرة','بعد كده','الطلبات المفتوحة'];
   order.forEach(g=>{
     const rows=open.filter(o=>grp(o)===g);if(!rows.length)return;
     pane.append(h('h3',{class:'tdh'+(g==='متأخر'?' late':''),style:'margin:16px 0 8px'},g+' ',h('span',{class:'pill'},ar(rows.length))));
     rows.forEach(o=>{
       const x=ts(o),cur=o.status||'new';
-      const when=x===Infinity?'من غير ميعاد':new Date(x).toLocaleString('ar-EG',{weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'});
+      const when=x===Infinity?'الطلبات المفتوحة':new Date(x).toLocaleString('ar-EG',{weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'});
       pane.append(h('div',{class:'tdc'+(g==='متأخر'?' late':'')+(cur==='prep'?' prep':'')},
         h('div',{class:'tdt'},h('b',{class:'tdw'},when),h('span',{class:'pill'},cur==='prep'?'جاري التحضير':'جديد')),
         o.check&&o.check.ok===false?h('div',{class:'warnbox'},'تنبيه: الأسعار في الطلب مش مطابقة لأسعار المنتجات الحالية (المجموع حسب السيرفر: '+money(o.check.server_sub)+'). راجع الطلب مع الزبون قبل التحضير.'):null,
@@ -1122,13 +1123,13 @@ function adminOrders(pane){
       st.onchange=()=>setStatus(o,st.value);
       const next=(i>=0&&i<2)?ST[i+1]:null;
       const det=h('details',{class:'ord st-'+cur},
-        h('summary',{},h('span',{},`#${o.no} · ${o.name}`),h('span',{class:'pill'},o.mode==='wholesale'?'جملة':'قطاعي'),h('span',{class:'pill st-'+cur},ST[i>=0?i:0][1]),h('span',{},money(o.total))),
+        h('summary',{},h('span',{},`#${o.no} · ${o.name}`),h('span',{class:'pill'},MODE_AR(o.mode)),h('span',{class:'pill st-'+cur},ST[i>=0?i:0][1]),h('span',{},money(o.total))),
         h('div',{class:'in'},
           o.check&&o.check.ok===false?h('div',{class:'warnbox'},'تنبيه: الأسعار في الطلب مش مطابقة لأسعار المنتجات الحالية (المجموع حسب السيرفر: '+money(o.check.server_sub)+'). راجع الطلب مع الزبون قبل التحضير.'):null,
-          h('div',{class:'hint'},d.toLocaleString('ar-EG')+' · '+(o.mode==='wholesale'?'جملة':'قطاعي')+' · '+(o.way||'')),
-          ...(o.items||[]).map(it=>h('div',{},`${it.n} × ${ar(it.q)} ${it.u} = ${money(it.price*it.q)}`)),
+          h('div',{class:'hint'},d.toLocaleString('ar-EG')+' · '+(MODE_AR(o.mode))+' · '+(o.way||'')),
+          ...(o.items||[]).map(it=>h('div',{},`${it.n} × ${ar(it.q)} ${it.u} = ${money(it.price*it.q)}`+(o.mode==='mixed'?(it.m==='w'?' (جملة)':' (قطاعي)'):''))),
           o.coupon?h('div',{class:'hint'},'كوبون: '+o.coupon+(o.disc?' (−'+money(o.disc)+')':'')):null,
-          h('div',{},'الموبايل: '+o.phone),h('div',{},'العنوان: '+(o.addr||'-')),h('div',{},'موعد التسليم: '+(o.when?new Date(o.when).toLocaleString('ar-EG'):'-')),h('div',{},'ملاحظات: '+(o.note||'-')),
+          h('div',{},'الموبايل: '+o.phone),h('div',{},'العنوان: '+(o.addr||'-')),h('div',{},'ملاحظات: '+(o.note||'-')),
           h('div',{class:'acts',style:'margin:8px 0 0'},st,
             next?h('button',{class:'sm pri',type:'button',onclick:()=>setStatus(o,next[0])},'← '+next[1]):null,
             printBtn(o),
@@ -1213,9 +1214,11 @@ function swapMode(nm){
   hnNote('بتشتري دلوقتي '+(nm==='wholesale'?'جملة':'قطاعي')+'. سلة '+modeName(otherMode())+' محفوظة لوحدها.');
 }
 function cartHead(){
-  const n=cartCount(CARTS[otherMode()]);
-  return '<div class="cartmode"><b>سلة '+modeName(mode)+'</b>'+(n?'<span>عندك '+ar(n)+' في سلة '+modeName(otherMode())+' <button type="button" class="rm" data-mode="'+otherMode()+'">افتح سلة '+modeName(otherMode())+'</button></span>':'')+'</div>';
+  const L=lines(),w=L.some(l=>l.md==='wholesale'),r=L.some(l=>l.md==='retail');
+  if(w&&r)return '<div class="cartmode"><b>طلب واحد: قطاعي + جملة</b><span>الصنفين هيتبعتوا مع بعض في نفس الطلب.</span></div>';
+  return '<div class="cartmode"><b>سلة '+modeName(w?'wholesale':r?'retail':mode)+'</b></div>';
 }
+const MODE_AR=m=>m==='wholesale'?'جملة':m==='mixed'?'قطاعي + جملة':'قطاعي';
 function similarTo(p){
   const tk=s=>normAr(s).split(' ').filter(w=>w.length>=3);
   const mine=tk(p.n),sim=(a,b)=>a===b||a.startsWith(b)||b.startsWith(a);
@@ -1263,7 +1266,7 @@ function showOrderCode(no,md){
   const tr=h('button',{class:'btn ghost',type:'button'},'تتبّع طلبي');
   tr.onclick=()=>{closeOC();openCart(false);const f=$('trackF');if(f)f.scrollIntoView({behavior:'smooth',block:'center'})};
   const ok=h('button',{class:'btn ghost',type:'button'},'تمام');ok.onclick=closeOC;
-  box.append(h('h3',{},'طلبك اتسجل'),h('p',{class:'hint'},'ده كود طلبك. احتفظ بيه.'),h('p',{class:'hint'},'نوع الطلب: '+(md==='wholesale'?'جملة':'قطاعي')),code,
+  box.append(h('h3',{},'طلبك اتسجل'),h('p',{class:'hint'},'ده كود طلبك. احتفظ بيه.'),h('p',{class:'hint'},'نوع الطلب: '+MODE_AR(md)),code,
     h('div',{class:'ocacts'},cp,tr,ok),
     h('div',{class:'ocwhy'},h('b',{},'يعني إيه كود الطلب؟'),h('p',{},'ده رقم طلبك عندنا في المصنع. تقدر تتابع بيه حالة طلبك بعد ما تكتبه مع رقم موبايلك في «تتبّع طلبك» في آخر الصفحة، ولما تكلمنا عن الطلب قولنا الكود ده عشان نلاقيه فوراً.'),h('p',{},'المصنع هيتواصل معاك على رقم موبايلك.')));
   $('ocode').hidden=false;document.body.style.overflow='hidden';code.focus();
@@ -1275,9 +1278,9 @@ document.addEventListener('click',e=>{
   if(d.cat){cat=d.cat;renderGrid()}
   else if(d.mode){if(mode!==d.mode){swapMode(d.mode)}renderGrid();renderCart();save();renderFeatured&&renderFeatured()}
   else if(d.add){openBuy(d.add,t)}
-  else if(d.inc){cart[d.inc]++;renderCart();save()}
-  else if(d.dec){const pp=byId(d.dec);cart[d.dec]=Math.max(pp?minQ(pp):1,cart[d.dec]-1);renderCart();save()}
-  else if(d.rm){delete cart[d.rm];renderCart();save()}
+  else if(d.inc){CARTS[d.md||mode][d.inc]++;renderCart();save()}
+  else if(d.dec){const pp=byId(d.dec),C=CARTS[d.md||mode];C[d.dec]=Math.max(pp&&(d.md||mode)==='wholesale'?Math.max(1,+pp.m||1):1,C[d.dec]-1);renderCart();save()}
+  else if(d.rm){delete CARTS[d.md||mode][d.rm];renderCart();save()}
   else if(d.tab){tab=d.tab;renderAdmin()}
   else if(d.ask)askIdea(+d.ask)
   else if(t.id==='openCart'){$('scrim').hidden=false;openCart(true)}
@@ -1469,8 +1472,8 @@ function adminBackupTab(pane){
   const st=(n,l,c)=>h('div',{class:'stat'},h('b',{class:c||''},n),h('span',{class:'hint'},l));
   pane.append(h('div',{class:'acts',style:'margin:0 0 12px'},h('span',{},'الفترة:'),h('div',{style:'min-width:150px'},ps)),
     h('div',{class:'stats'},st(ar(act.length),'طلبات (بدون الملغي)'),st(money(sales),'إجمالي المبيعات'),st(money(inc),'إيرادات مسجّلة','good'),st(money(out),'مصروفات','warn'),st(money(inc-out),'صافي',inc-out<0?'warn':'good')));
-  const salesRows=[['رقم الطلب','التاريخ','الاسم','الموبايل','النوع','الاستلام','موعد التسليم','الأصناف','المجموع','الخصم','الإجمالي','الحالة'],
-    ...ords.map(o=>[o.no,o.createdAt,o.name,o.phone,o.mode==='wholesale'?'جملة':'قطاعي',o.way||'',o.when||'',(o.items||[]).map(i=>i.n+' ×'+i.q).join(' + '),o.sub??'',o.disc??'',o.total,(ST.find(s=>s[0]===(o.status||'new'))||[0,'جديد'])[1]]),
+  const salesRows=[['رقم الطلب','التاريخ','الاسم','الموبايل','النوع','الاستلام','الأصناف','المجموع','الخصم','الإجمالي','الحالة'],
+    ...ords.map(o=>[o.no,o.createdAt,o.name,o.phone,MODE_AR(o.mode),o.way||'',(o.items||[]).map(i=>i.n+' ×'+i.q).join(' + '),o.sub??'',o.disc??'',o.total,(ST.find(s=>s[0]===(o.status||'new'))||[0,'جديد'])[1]]),
     ['','','','','','','','','','إجمالي بدون الملغي',sales,'']];
   const expRows=[['التاريخ','التصنيف','المبلغ','طريقة الدفع','ملاحظة'],...fin.filter(x=>x.type==='out').map(x=>[x.date,x.cat,x.amount,x.method||'',x.note||'']),['','إجمالي المصروفات',out,'','']];
   const finRows=[['التاريخ','النوع','التصنيف','المبلغ','طريقة الدفع','ملاحظة'],...fin.map(x=>[x.date,x.type==='in'?'إيراد':'مصروف',x.cat,x.amount,x.method||'',x.note||'']),['','','إيرادات',inc,'',''],['','','مصروفات',out,'',''],['','','صافي',inc-out,'','']];
@@ -1492,7 +1495,7 @@ function adminTools(pane){
   const ex=(l,fn)=>h('button',{class:'sm',onclick:fn},l);
   pane.append(h('div',{class:'toolsg'},costCalc(),marginCalc(),tasksBox(),notifCard(),weeklyCard(),backupCard(),
     h('div',{class:'card2'},h('h3',{},'تقارير وتصدير'),h('div',{class:'acts'},
-      ex('تصدير الطلبات',()=>exportCSV('orders.csv',[['رقم','التاريخ','الاسم','الموبايل','النوع','الاستلام','الإجمالي','الحالة'],...ORD.map(o=>[o.no,o.createdAt,o.name,o.phone,o.mode==='wholesale'?'جملة':'قطاعي',o.way,o.total,(ST.find(s=>s[0]===(o.status||'new'))||[0,'جديد'])[1]])],msg)),
+      ex('تصدير الطلبات',()=>exportCSV('orders.csv',[['رقم','التاريخ','الاسم','الموبايل','النوع','الاستلام','الإجمالي','الحالة'],...ORD.map(o=>[o.no,o.createdAt,o.name,o.phone,MODE_AR(o.mode),o.way,o.total,(ST.find(s=>s[0]===(o.status||'new'))||[0,'جديد'])[1]])],msg)),
       ex('تصدير المالية',()=>exportCSV('finance.csv',[['التاريخ','النوع','التصنيف','المبلغ','الدفع','ملاحظة'],...FIN.map(x=>[x.date,x.type==='in'?'إيراد':'مصروف',x.cat,x.amount,x.method,x.note])],msg)),
       ex('تصدير المخزن',()=>exportCSV('inventory.csv',[['الصنف','النوع','الكمية','الوحدة','تكلفة الوحدة','القيمة','حد التنبيه','المورد'],...INV.map(i=>[i.n,ICAT[i.cat],i.qty,i.u,i.cost,i.qty*i.cost,i.min,i.sup])],msg)),msg),
       h('h3',{style:'margin-top:14px'},'تقرير الشهر'),rep,h('button',{class:'sm',style:'margin-top:8px',onclick:async e=>{try{await navigator.clipboard.writeText(rep.textContent);e.target.textContent='اتنسخ'}catch(x){const r=document.createRange();r.selectNodeContents(rep);const s=getSelection();s.removeAllRanges();s.addRange(r);e.target.textContent='حدد النص وانسخه'}}},'نسخ التقرير'))));
@@ -1759,12 +1762,12 @@ function lowCheck(){
 }
 /* invoice */
 function invoiceHTML(o){
-  const rows=(o.items||[]).map(i=>`<tr><td>${esc(i.n)}</td><td>${ar(i.q)} ${esc(i.u)}</td><td>${money(i.price)}</td><td>${money(i.price*i.q)}</td></tr>`).join('');
+  const rows=(o.items||[]).map(i=>`<tr><td>${esc(i.n)}${o.mode==='mixed'?(i.m==='w'?' (جملة)':' (قطاعي)'):''}</td><td>${ar(i.q)} ${esc(i.u)}</td><td>${money(i.price)}</td><td>${money(i.price*i.q)}</td></tr>`).join('');
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>فاتورة ${esc(o.no)}</title><style>body{font-family:Tahoma,Arial,sans-serif;margin:0;padding:28px;color:#1f3c5e}h1{margin:0 0 4px;font-size:28px}.top{display:flex;justify-content:space-between;border-bottom:3px solid #d4a24c;padding-bottom:12px;margin-bottom:16px}table{width:100%;border-collapse:collapse;margin:14px 0}th,td{padding:8px;border-bottom:1px solid #d3e2ef;text-align:right}th{background:#f6e6bd}.t{display:flex;justify-content:space-between;padding:4px 0}.g{font-size:20px;font-weight:700;border-top:2px solid #1f3c5e;margin-top:6px;padding-top:8px}small{color:#58708c}</style>
 </head>
 <body></head><body>
 <div class="top"><div><h1>${esc(BRAND)}</h1><small>${esc(S.phone||'')}${S.address?' · '+esc(S.address):''}</small></div><div style="text-align:left"><b>فاتورة #${esc(o.no)}</b><br><small>${esc(new Date(o.createdAt).toLocaleString('ar-EG'))}</small></div></div>
-<div>العميل: <b>${esc(o.name)}</b> · ${esc(o.phone)}<br>${esc(o.way||'')}${o.addr?' · '+esc(o.addr):''}<br>${o.when?'موعد التسليم: <b>'+esc(new Date(o.when).toLocaleString('ar-EG'))+'</b><br>':''}<small>${o.mode==='wholesale'?'طلب جملة':'طلب قطاعي'}</small></div>
+<div>العميل: <b>${esc(o.name)}</b> · ${esc(o.phone)}<br>${esc(o.way||'')}${o.addr?' · '+esc(o.addr):''}<br><small>طلب ${MODE_AR(o.mode)}</small></div>
 <table><thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>${rows}</tbody></table>
 <div class="t"><span>المجموع</span><span>${money(o.sub)}</span></div>${o.disc?`<div class="t"><span>خصم الجملة</span><span>− ${money(o.disc)}</span></div>`:''}${o.cdisc?`<div class="t"><span>كود ${esc(o.coupon)}</span><span>− ${money(o.cdisc)}</span></div>`:''}<div class="t g"><span>الإجمالي</span><span>${money(o.total)}</span></div>
 ${o.note?`<p><small>ملاحظات: ${esc(o.note)}</small></p>`:''}<p style="text-align:center;margin-top:30px"><small>شكراً لتعاملكم مع ${esc(BRAND)}</small></p></body></html>`;
@@ -1799,12 +1802,13 @@ document.addEventListener('click',e=>{
   if(b.id==='rmCpn'){cpn=null;renderCart()}
   else if(b.id==='applyCpn'){
     const code=($('f-cpn').value||'').trim().toUpperCase(),m=$('cpnMsg');
-    const L=lines(),sub=L.reduce((a,l)=>a+l.sub,0),base=sub-sub*discount(sub);
+    const L=lines(),C0=calcAll(L),base=C0.sub-C0.disc;
     if(!code){m.textContent='اكتب الكود الأول';return}
     if(typeof sb==='undefined'||!sb){m.textContent='ماقدرناش نتأكد من الكود دلوقتي. جرّب تاني.';return}
     m.textContent='بنتأكد من الكود...';
-    sb.rpc('check_coupon',{p_code:code}).then(function(r){const c=r&&r.data;
+    sb.rpc('check_coupon',{p_code:code,p_uid:(typeof UID!=='undefined'&&UID)||null,p_phone:($('f-phone')&&$('f-phone').value)||null}).then(function(r){const c=r&&r.data;
       if(r.error){m.textContent=/busy/.test(r.error.message||'')?'استنى شوية وجرّب تاني.':'ماقدرناش نتأكد من الكود دلوقتي. جرّب تاني.';return}
+      if(c&&c.used){m.textContent='الكود ده استخدمته قبل كده. الكود بيتستخدم مرة واحدة لكل عميل.';return}
       if(!c||!c.ok){m.textContent='الكود ده مش شغال';return}
       if(base<(+c.min||0)){m.textContent='الكود ده للطلبات من '+money(c.min)+' فأكتر';return}
       cpn={code:c.code,def:c};renderCart()}).catch(function(){m.textContent='ماقدرناش نتأكد من الكود دلوقتي. جرّب تاني.'});
